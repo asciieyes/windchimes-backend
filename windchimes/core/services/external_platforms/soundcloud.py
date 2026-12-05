@@ -145,18 +145,12 @@ class SoundcloudService(ExternalPlatformService):
         ]
 
     def _get_suitable_format_url(self, track_transcodings: list[dict]):
-        suitable_formats = [
-            transcoding
-            for transcoding in track_transcodings
-            if transcoding["format"]["protocol"] == "progressive"
-        ]
-
-        if len(suitable_formats) == 0:
+        if len(track_transcodings) == 0:
             raise ExternalPlatformAudioFetchingError(
                 "Couldn't find suitable format for Soundcloud track"
             )
 
-        format_url = suitable_formats[0]["url"]
+        format_url = track_transcodings[0]["url"]
         return format_url.replace("/preview/", "/stream/")
 
     def _convert_to_multi_platform_track(
