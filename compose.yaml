@@ -1,6 +1,6 @@
 services:
   database:
-    image: "postgres:latest"
+    image: "postgres:17"
     ports:
       - 15432:5432
     env_file: ${ENV_FILE:-.env}
@@ -25,7 +25,7 @@ services:
     networks:
       - postgres-network
     ports:
-      - "8000:8000"
+      - "1234:8000"
 
 networks:
   postgres-network:

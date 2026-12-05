@@ -1,6 +1,6 @@
 FROM ghcr.io/astral-sh/uv:alpine
 
-RUN uv python install 3.10
+RUN uv python install 3.13
 
 RUN apk update
 RUN apk upgrade
