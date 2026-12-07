@@ -104,24 +104,28 @@ async def fetch_audio_as_proxy(url: str, request: Request):
                 media_type="application/vnd.apple.mpegurl",
             )
         elif "application/octet-stream" in content_type or "audio/webm" in content_type:
+            audio_response_headers = {
+                header: response.headers[header]
+                for header in response.headers.keys()
+                if header
+                in [
+                    "Connection",
+                    "Accept-Ranges",
+                    "Content-Length",
+                    "Cache-Control",
+                    "Expires",
+                    "Last-Modified",
+                    "Vary",
+                    "Content-Range",
+                ]
+            }
+
+            logger.info('Headers: %s', audio_response_headers)
+
             return StreamingResponse(
                 response.aiter_bytes(),
                 media_type=content_type,
-                headers={
-                    header: response.headers[header]
-                    for header in response.headers.keys()
-                    if header
-                    in [
-                        "Connection",
-                        "Accept-Ranges",
-                        "Content-Length",
-                        "Cache-Control",
-                        "Expires",
-                        "Last-Modified",
-                        "Vary",
-                        "Content-Range",
-                    ]
-                },
+                headers=audio_response_headers,
                 status_code=response.status_code,
                 background=BackgroundTask(response.aclose),
             )
