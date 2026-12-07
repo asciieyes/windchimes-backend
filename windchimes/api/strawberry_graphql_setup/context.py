@@ -96,8 +96,10 @@ async def get_graphql_context(request: Request):
         SoundcloudApiClient(get_soundcloud_api_client_id())
     )
 
-    youtube_data_api_client = YoutubeDataApiClient(app_config.youtube_data_api.key)
-    youtube_internal_api_client = YoutubeInternalApiClient(app_config.proxy.url)
+    youtube_data_api_client = YoutubeDataApiClient(app_config.youtube.data_api_key)
+    youtube_internal_api_client = YoutubeInternalApiClient(
+        app_config.proxy.url, str(app_config.youtube.cookies_file_path)
+    )
     youtube_service = YoutubeService(
         youtube_data_api_client, youtube_internal_api_client
     )

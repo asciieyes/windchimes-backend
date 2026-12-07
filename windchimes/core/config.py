@@ -2,7 +2,7 @@ import logging
 import os
 from typing import Literal, Optional
 
-from pydantic import BaseModel, AnyUrl
+from pydantic import BaseModel, AnyUrl, FilePath
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from windchimes.api.config import ApiSettings
@@ -25,8 +25,9 @@ class Auth0Settings(BaseModel):
     secret: str
 
 
-class YoutubeDataApiSettings(BaseModel):
-    key: str
+class YoutubeSettings(BaseModel):
+    data_api_key: str
+    cookies_file_path: Optional[FilePath]
 
 
 class SoundcloudApiSettings(BaseModel):
@@ -62,7 +63,7 @@ class AppConfig(BaseSettings):
 
     auth0: Auth0Settings
 
-    youtube_data_api: YoutubeDataApiSettings
+    youtube: YoutubeSettings
 
     soundcloud_api: SoundcloudApiSettings = SoundcloudApiSettings()
 

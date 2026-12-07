@@ -14,8 +14,9 @@ dependencies = [
     "asyncpg>=0.30.0,<0.31",
     "auth0-python>=4.7.2,<5",
     "apscheduler>=3.11.0,<4",
-    "yt-dlp>=2025.10.14",
+    "yt-dlp==2026.11.23",
     "httpx[socks]>=0.28.1,<0.29",
+    "yt-dlp-ejs>=0.8.0",
 ]
 
 [build-system]

@@ -15,12 +15,9 @@ _YOUTUBE_INTERNAL_API_BASE_URL = f"{_YOUTUBE_WEBSITE_BASE_URL}/youtubei/v1"
 logger = logging.getLogger(__name__)
 
 
-class YtDlpVideoInfoOutput(BaseModel):
-    class YtDlpFormat(BaseModel):
-        url: str
-        audio_ext: str
-
-    requested_formats: list[YtDlpFormat]
+class YtDlpFormat(BaseModel):
+    url: str
+    audio_ext: str
 
 
 class YoutubeInternalApiError(Exception):
@@ -39,8 +36,13 @@ class YoutubeInternalApiError(Exception):
 
 
 class YoutubeInternalApiClient:
-    def __init__(self, socks_proxy_url: Optional[str] = None):
+    def __init__(
+        self,
+        socks_proxy_url: Optional[str] = None,
+        cookies_file_path: Optional[str] = None,
+    ):
         self.socks_proxy_url = socks_proxy_url
+        self.cookies_file_path = cookies_file_path
 
     async def search_videos_and_get_ids(self, search_query: str) -> list[str]:
         """Searches videos using internal youtube API
@@ -119,7 +121,14 @@ class YoutubeInternalApiClient:
 
     async def fetch_video_download_url(self, video_url: str):
         def fetch_info():
-            with yt_dlp.YoutubeDL({"proxy": self.socks_proxy_url}) as youtube_dl:
+            with yt_dlp.YoutubeDL(
+                {
+                    "proxy": self.socks_proxy_url,
+                    "format": "bestaudio",
+                    "cookiefile": self.cookies_file_path,
+                    "js_runtimes": {"node": {}},
+                }
+            ) as youtube_dl:
                 return youtube_dl.extract_info(video_url, download=False)
 
         try:
@@ -129,20 +138,9 @@ class YoutubeInternalApiClient:
             if video_info_dict is None:
                 return None
 
-            video_info = YtDlpVideoInfoOutput.model_validate(video_info_dict)
+            video_info = YtDlpFormat.model_validate(video_info_dict)
 
-            suitable_formats_download_urls = [
-                format.url
-                for format in video_info.requested_formats
-                if format.audio_ext != "none"
-            ]
-
-            if len(suitable_formats_download_urls) == 0:
-                raise YoutubeInternalApiError(
-                    more_info="No suitable formats found for YT video"
-                )
-
-            return suitable_formats_download_urls[0]
+            return video_info.url
         except ValidationError as validation_error:
             logger.error(validation_error)
             raise YoutubeInternalApiError(

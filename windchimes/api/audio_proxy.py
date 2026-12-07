@@ -4,6 +4,7 @@ import urllib.parse
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 import httpx
+from starlette.background import BackgroundTask
 
 from windchimes.common.utils.user_agent import WINDOWS_CHROME_USER_AGENT
 from windchimes.core.config import app_config
@@ -41,57 +42,98 @@ async def fetch_audio_as_proxy(url: str, request: Request):
             detail="Url must point to Youtube CDN (googlevideo.com)",
         )
 
-    async with httpx.AsyncClient(proxy=app_config.proxy.url) as client:
+    client: httpx.AsyncClient | None = None
+    response: httpx.Response | None = None
+
+    try:
+        client = httpx.AsyncClient(proxy=app_config.proxy.url)
+
+        audio_request_headers = {
+            "Accept": "*/*",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Cache-Control": "no-cache",
+            "Origin": "https://www.youtube.com",
+            "Pragma": "no-cache",
+            "Priority": "u=1, i",
+            "Referer": "https://www.youtube.com/",
+            "User-Agent": WINDOWS_CHROME_USER_AGENT,
+        }
+        if "Range" in request.headers:
+            audio_request_headers["Range"] = request.headers["Range"]
+
         logger.info("Fetching HLS resource: %s. Proxy: %s", url, app_config.proxy.url)
 
-        async with client.stream(
-            url=url,
-            method="GET",
-            headers={
-                "Accept": "*/*",
-                "Accept-language": "en-US,en;q=0.9",
-                "User-Agent": WINDOWS_CHROME_USER_AGENT,
-            },
+        response = await client.send(
+            request=client.build_request(
+                url=url, method="GET", headers=audio_request_headers
+            ),
             follow_redirects=True,
-        ) as response:
-            if response.is_error:
-                raise HTTPException(
-                    status_code=response.status_code,
-                    detail=f"Youtube CDN returned an error: {response.text}",
-                )
+            stream=True,
+        )
 
-            content_type = response.headers.get("Content-Type")
-
-            logger.info(
-                "Fetched HLS resource, content type: %s with code %s",
-                content_type,
-                response.status_code,
+        if response.is_error:
+            raise HTTPException(
+                status_code=response.status_code,
+                detail=f"Youtube CDN returned an error: {response.text}",
             )
 
+        content_type = response.headers.get("Content-Type")
+
+        logger.info(
+            "Fetched HLS resource, content type: %s with code %s",
+            content_type,
+            response.status_code,
+        )
+
+        if "application/vnd.apple.mpegurl" in content_type:
             await response.aread()
 
-            if "application/vnd.apple.mpegurl" in content_type:
-                m3u8_data_with_proxied_urls = "\n".join(
-                    [
-                        (
-                            str(request.url.include_query_params(url=m3u8_line))
-                            if not m3u8_line.startswith("#")
-                            else m3u8_line
-                        )
-                        for m3u8_line in response.text.splitlines()
-                    ]
-                )
+            m3u8_data_with_proxied_urls = "\n".join(
+                [
+                    (
+                        str(request.url.include_query_params(url=m3u8_line))
+                        if not m3u8_line.startswith("#")
+                        else m3u8_line
+                    )
+                    for m3u8_line in response.text.splitlines()
+                ]
+            )
 
-                return Response(
-                    content=m3u8_data_with_proxied_urls,
-                    media_type="application/vnd.apple.mpegurl",
-                )
-            elif "application/octet-stream" in content_type:
-                return StreamingResponse(
-                    response.aiter_bytes(),
-                    media_type=content_type,
-                )
-            else:
-                raise HTTPException(
-                    status_code=500, detail=f"Unexpected content type: {content_type}"
-                )
+            return Response(
+                content=m3u8_data_with_proxied_urls,
+                media_type="application/vnd.apple.mpegurl",
+            )
+        elif "application/octet-stream" in content_type or "audio/webm" in content_type:
+            return StreamingResponse(
+                response.aiter_bytes(),
+                media_type=content_type,
+                headers={
+                    header: response.headers[header]
+                    for header in response.headers.keys()
+                    if header
+                    in [
+                        "Connection",
+                        "Accept-Ranges",
+                        "Content-Length",
+                        "Cache-Control",
+                        "Expires",
+                        "Last-Modified",
+                        "Vary",
+                        "Content-Range",
+                    ]
+                },
+                status_code=response.status_code,
+                background=BackgroundTask(response.aclose),
+            )
+        else:
+            raise HTTPException(
+                status_code=500, detail=f"Unexpected content type: {content_type}"
+            )
+    except Exception as error:
+        if response:
+            await response.aclose()
+
+        if client:
+            await client.aclose()
+
+        raise error
